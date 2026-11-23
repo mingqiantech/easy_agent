@@ -110,16 +110,22 @@ export class WeComAdapter implements ChannelAdapter {
     });
     this.client = client;
 
-    client.on("authenticated", () =>
-      console.log("🔐 WeCom 智能机器人认证成功，长连接就绪"),
+    client.on("authenticated", () => {
+      (this as any).lastAlive = Date.now(); // watchdog 活性源（2026-11-23 僵死 6 天事故）
+      console.log("🔐 WeCom 智能机器人认证成功，长连接就绪");
+    },
     );
-    client.on("disconnected", () => console.warn("🔌 WeCom 连接断开，重连中…"));
+    client.on("disconnected", () => {
+      (this as any).lastAlive = Date.now(); // 断开事件也算"活着"（重连循环内）；僵死的特征是无任何事件
+      console.warn("🔌 WeCom 连接断开，重连中…");
+    });
 
     const types = ["text", "image", "mixed", "voice", "file"] as const;
     for (const t of types) {
-      (client.on as any)(`message.${t}`, (frame: WsFrame<BaseMessage>) =>
-        this.handleFrame(frame),
-      );
+      (client.on as any)(`message.${t}`, (frame: WsFrame<BaseMessage>) => {
+        (this as any).lastAlive = Date.now();
+        this.handleFrame(frame);
+      });
     }
 
     await client.connect();

@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 import path from "node:path";
 import { WeComAdapter } from "./bot.js";
 import { loadConfig } from "@easy-agent/config/loader";
@@ -21,6 +23,24 @@ const UPLOADS_DIR =
 interface BridgeState {
   sessionId: string;
   agentId: string;
+}
+
+/** 进程是否有到外部（非本机网关）的 TCP 连接——SDK 长连接存在即桥接未僵死 */
+export function hasOutboundSocket(): boolean {
+  try {
+    // 4096/健康检查类本机环回不算；有任何 ESTABLISHED 远程连接即活
+    const { execSync } = require("node:child_process") as typeof import("node:child_process");
+    const out = execSync("ss -tnp 2>/dev/null || netstat -tnp 2>/dev/null", {
+      encoding: "utf8",
+      timeout: 3000,
+    });
+    const myPid = String(process.pid);
+    return out
+      .split("\n")
+      .some((l: string) => l.includes(`pid=${myPid}`) && /ESTAB/.test(l) && !/:4096\s/.test(l));
+  } catch {
+    return true; // 工具缺失时保守判活（宁可不杀，误杀代价大）
+  }
 }
 
 /** 网关访问令牌（2026-11-10）：main() 从 env/config 解析后注入；网关开鉴权时桥接免 401 */
@@ -329,6 +349,25 @@ async function main() {
     drainOutbox().catch(() => {});
     pollApprovals().catch(() => {});
   }, 5000);
+
+  // ── WeCom 桥接 watchdog（2026-11-23 僵死 6 天事故根治）──
+  // 11-17 SDK 重连循环挂死后 6 天 0 日志 0 外联（systemd active 假活）。判据：
+  // authenticated/message/disconnected 任何事件都会戳 lastAlive；超 ALIVE_MS 无事件
+  // 且无外联 socket → 判死自杀（systemd Restart=always 拉起新进程重认证，30s 内自愈）。
+  // 重连中的正常断开也算"活着"（事件持续到达），不会误杀。
+  const ALIVE_MS = 30 * 60_000;
+  let watchdogKilled = false;
+  setInterval(() => {
+    if (watchdogKilled) return;
+    const lastAlive = (adapter as any).lastAlive ?? Date.now(); // 未初始化前不杀
+    const silent = Date.now() - lastAlive > ALIVE_MS;
+    // socket 兜底证据：本进程到非网关的外联 TCP（SDK 长连接）——僵死时为 0
+    const alive = !silent || hasOutboundSocket();
+    if (alive) return;
+    watchdogKilled = true;
+    console.error(`🐕 watchdog：wecom 桥接 ${Math.round((Date.now() - lastAlive) / 60000)}min 无事件无外联，判定僵死，自杀待 systemd 重启`);
+    process.exit(42);
+  }, 5 * 60_000).unref?.();
   console.log(
     `🌉 WeCom → 网关桥接就绪 (${GW})，默认 agent=${defaultAgent}` +
       (Object.keys(staticMap).length ? `；固定映射 ${Object.keys(staticMap).length} 条` : "") +
