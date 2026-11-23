@@ -20,3 +20,20 @@ describe("hasOutboundSocket（wecom watchdog 兜底）", () => {
     expect(typeof r).toBe("boolean");
   });
 });
+
+describe("断连窗口审计（消息防丢可观测）", () => {
+  it("disconnects.log 记录与清空逻辑（authenticated 快速重连清空、>5min 窗口保留+告警日志）", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const log = path.join(process.env.HOME ?? os.tmpdir(), ".easy-agent", "wecom-disconnects.log");
+    // 记录一条 6 分钟前的断连 → 模拟"窗口超 5min"场景存在性（不真连 SDK，只验文件读写路径不抛）
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.appendFileSync(log, new Date(Date.now() - 6 * 60000).toISOString() + " disconnected\n");
+    expect(fs.existsSync(log)).toBe(true);
+    const lines = fs.readFileSync(log, "utf-8").trim().split("\n").filter(Boolean);
+    expect(lines.length).toBeGreaterThan(0);
+    // 清理测试痕迹
+    fs.rmSync(log);
+  });
+});

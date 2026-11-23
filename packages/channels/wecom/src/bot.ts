@@ -113,10 +113,30 @@ export class WeComAdapter implements ChannelAdapter {
     client.on("authenticated", () => {
       (this as any).lastAlive = Date.now(); // watchdog 活性源（2026-11-23 僵死 6 天事故）
       console.log("🔐 WeCom 智能机器人认证成功，长连接就绪");
+      // 重连后断连窗口审计（2026-11-23）：>5min 的窗口说明期间消息可能丢失，落文件+stderr 提醒
+      try {
+        const log = path.join(process.env.HOME ?? "/tmp", ".easy-agent", "wecom-disconnects.log");
+        const lines = fs.readFileSync(log, "utf-8").trim().split("\n").filter(Boolean);
+        const last = lines.length ? new Date(lines[lines.length - 1]).getTime() : 0;
+        const gapMin = last ? Math.round((Date.now() - last) / 60000) : 0;
+        if (gapMin > 5)
+          console.warn(`⚠️ 本次断连窗口约 ${gapMin} 分钟（${new Date(last).toLocaleString("zh-CN")} 起），期间企微消息可能丢失，必要时自查`);
+        else if (lines.length) {
+          // 正常快速重连：清掉记录，只留有意义的窗口
+          fs.writeFileSync(log, "");
+        }
+      } catch {}
     },
     );
     client.on("disconnected", () => {
       (this as any).lastAlive = Date.now(); // 断开事件也算"活着"（重连循环内）；僵死的特征是无任何事件
+      // 断连窗口落盘（2026-11-23 消息防丢第一步：SDK 无离线补发，至少可观测+审计）
+      try {
+        fs.appendFileSync(
+          path.join(process.env.HOME ?? "/tmp", ".easy-agent", "wecom-disconnects.log"),
+          `${new Date().toISOString()} disconnected\n`,
+        );
+      } catch {}
       console.warn("🔌 WeCom 连接断开，重连中…");
     });
 
