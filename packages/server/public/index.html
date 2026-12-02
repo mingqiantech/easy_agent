@@ -312,7 +312,7 @@ mark{background:rgba(200,150,60,.35);color:inherit;border-radius:3px;padding:0 2
 </head>
 <body>
   <div class="sidebar" id="sidebar">
-    <div class="brand">⚡ Easy Agent <span style="font-size:10px;color:var(--muted);font-weight:400" title="构建水印：看不到 1113b 说明浏览器还在用旧缓存">1113b</span></div>
+    <div class="brand">⚡ Easy Agent <span style="font-size:10px;color:var(--muted);font-weight:400" title="构建水印：看不到 1113c 说明浏览器还在用旧缓存">1113c</span></div>
     <div class="agent-pick"><select id="agentSel" onchange="switchAgent()"></select></div>
     <div class="top-row">
       <div class="new-btn" onclick="goHome()" title="2026-11-02 起单会话滚动：日常对话都进首页会话">⌂ 首页会话</div>
@@ -867,8 +867,8 @@ mark{background:rgba(200,150,60,.35);color:inherit;border-radius:3px;padding:0 2
         const t=ln.trim();
         if(/^#{1,6}\s/.test(t)){closeLists();const lv=Math.min(t.match(/^#+/)[0].length,4);out+=`<h${lv+3}>${mdInline(t.replace(/^#+\s*/,''))}</h${lv+3}>`;i++;continue;}
         if(/^-{3,}$|\*{3,}$/.test(t)){closeLists();out+='<hr>';i++;continue;}
-        if(/^[-•*]\s+/.test(t)){if(!inUl){out+='<ul>';inUl=true;}if(inOl){out+='</ol>';inOl=false;}out+=`<li>${mdInline(t.replace(/^[-•*]\s+/,''))}</li>`;i++;continue;}
-        if(/^\d+[.、]\s*/.test(t)){if(!inOl){out+='<ol>';inOl=true;}if(inUl){out+='</ul>';inUl=false;}out+=`<li>${mdInline(t.replace(/^\d+[.、]\s*/,''))}</li>`;i++;continue;}
+        if(/^[-•*]\s+/.test(t)){if(inOl){out+='</ol>';inOl=false;}if(!inUl){out+='<ul>';inUl=true;}out+=`<li>${mdInline(t.replace(/^[-•*]\s+/,''))}</li>`;i++;continue;}
+        if(/^\d+[.、]\s*/.test(t)){if(inUl){out+='</ul>';inUl=false;}if(!inOl){const num=parseInt(t)||1;out+=num>1?`<ol start="${num}">`:'<ol>';inOl=true;}out+=`<li>${mdInline(t.replace(/^\d+[.、]\s*/,''))}</li>`;i++;continue;}
         if(/^>\s?/.test(t)){closeLists();out+=`<blockquote>${mdInline(t.replace(/^>\s?/,''))}</blockquote>`;i++;continue;}
         if(t===''){closeLists();i++;continue;}
         closeLists();
